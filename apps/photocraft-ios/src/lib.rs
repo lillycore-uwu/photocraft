@@ -14,6 +14,8 @@
 //! The app starts in the exported C `main` (`ios/entry.rs`), which the Xcode project links
 //! from this static library. See `docs/ios.md`.
 
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
+
 pub mod keymap;
 pub mod pencil_input;
 

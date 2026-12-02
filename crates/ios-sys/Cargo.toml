@@ -21,14 +21,12 @@ wildcard_imports = "deny"
 dbg_macro = "warn"
 todo = "warn"
 
-[dependencies]
-log = { workspace = true }
-
 # objc2, objc2-foundation, objc2-ui-kit and block2 are already in Cargo.lock (winit's iOS backend
 # and photocraft-tablet); objc2-uniform-type-identifiers is the same project's UTType binding
 # (same licence), for the document picker's content types. Pinned exactly: review the diff
 # before bumping.
 [target.'cfg(target_os = "ios")'.dependencies]
+log = { workspace = true }
 objc2 = "=0.6.5"
 block2 = "=0.6.2"
 objc2-foundation = { version = "=0.3.2", default-features = false, features = [

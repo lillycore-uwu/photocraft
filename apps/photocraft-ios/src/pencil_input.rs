@@ -11,7 +11,10 @@
 //!   coalesced reading (up to 240 Hz) and queues one [`PenSample`] per move in the stylus feed,
 //!   in the same order, so the runtime pairs them one to one;
 //! - turns hovering (Pencil hover, trackpad pointer) into pointer moves, so the brush cursor
-//!   shows before the tip touches, and the end of a hover into `PointerGone`.
+//!   shows before the tip touches, and the end of a hover into `PointerGone`;
+//! - lets the Pencil take the pointer over from a finger that was down first (a resting palm
+//!   iPadOS didn't cancel): egui-winit gives the pointer to the first touch, so the finger's
+//!   pointer events are dropped until it lifts, and the Pencil's press and release are made here.
 //!
 //! The Pencil's double-tap and squeeze are passed on as [`Gesture`]s for the shell to act on.
 
@@ -43,6 +46,10 @@ pub struct PencilInput {
     ended: Vec<u64>,
     /// A hover is showing the pointer.
     hovering: bool,
+    /// A finger whose pointer the Pencil took over: its pointer events are dropped until it lifts.
+    overridden: Option<u64>,
+    /// The Pencil under way took the pointer over, so its press and release are made here.
+    took_over: bool,
 }
 
 /// How many ended Pencil ids to remember.
@@ -75,6 +82,7 @@ impl PencilInput {
             match *event {
                 PencilEvent::Contact(c) => {
                     self.track(&c);
+                    self.take_over(&c);
                     if c.kind == TouchKind::Pencil && self.pointer_touch == Some(c.id) {
                         pencil_drives = true;
                         moves.push(Move { pos: at(c.x, c.y), sample: c.sample.map(to_pen), before_press: c.phase == Phase::Began });
@@ -103,7 +111,7 @@ impl PencilInput {
         }
         self.drop_pencil_touches(raw);
         if pencil_drives {
-            route_moves(raw, &moves, feed);
+            route_moves(raw, &moves, feed, self.took_over.then_some(lifted));
             if lifted {
                 // The stroke's readings stay queued for this frame's moves; the pen is off the glass.
                 feed(None);
@@ -121,7 +129,30 @@ impl PencilInput {
             feed(None);
             self.hovering = false;
         }
+        if lifted {
+            self.took_over = false;
+        }
+        if !pencil_drives && self.overridden.is_some() {
+            // The finger the Pencil took over from is still down (or lifts now): its pointer stays off.
+            raw.events.retain(|e| !matches!(e, egui::Event::PointerMoved(_) | egui::Event::PointerButton { .. } | egui::Event::PointerGone));
+        }
+        if self.overridden.is_some_and(|f| !self.down.iter().any(|(id, _)| *id == f)) {
+            self.overridden = None;
+        }
         gestures
+    }
+
+    /// A Pencil touching down while a finger drives the pointer takes it over.
+    fn take_over(&mut self, c: &Contact) {
+        if c.kind != TouchKind::Pencil || c.phase != Phase::Began {
+            return;
+        }
+        let Some(pointer) = self.pointer_touch.filter(|p| *p != c.id) else { return };
+        if self.down.iter().any(|(id, kind)| *id == pointer && *kind == TouchKind::Finger) {
+            self.overridden = Some(pointer);
+            self.pointer_touch = Some(c.id);
+            self.took_over = true;
+        }
     }
 
     /// Whether a finger is on the glass (the app reads it for its touch gestures).
@@ -169,8 +200,11 @@ fn to_pen(s: photocraft_tablet::Sample) -> PenSample {
 
 /// Replaces the frame's pointer moves with `moves`: the first reading before the press, the rest
 /// before the release (or at the end). Each move's reading goes into `feed` in the same order.
-fn route_moves(raw: &mut egui::RawInput, moves: &[Move], feed: &mut dyn FnMut(Option<PenSample>)) {
-    let mut out = Vec::with_capacity(raw.events.len() + moves.len());
+/// With `own_buttons` (`Some(lifted)`: the Pencil took the pointer over), egui-winit's pointer
+/// buttons are another touch's and are dropped; the Pencil's press is made before its first
+/// reading's move and, when it `lifted`, its release after the last.
+fn route_moves(raw: &mut egui::RawInput, moves: &[Move], feed: &mut dyn FnMut(Option<PenSample>), own_buttons: Option<bool>) {
+    let mut out = Vec::with_capacity(raw.events.len() + moves.len() + 2);
     let mut pending = moves.iter().peekable();
     let mut emit = |out: &mut Vec<egui::Event>, m: &Move| {
         if m.sample.is_some() {
@@ -178,6 +212,30 @@ fn route_moves(raw: &mut egui::RawInput, moves: &[Move], feed: &mut dyn FnMut(Op
         }
         out.push(egui::Event::PointerMoved(m.pos));
     };
+    let button =
+        |pos: egui::Pos2, pressed: bool| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+    if let Some(lifted) = own_buttons {
+        out.extend(
+            std::mem::take(&mut raw.events)
+                .into_iter()
+                .filter(|e| !matches!(e, egui::Event::PointerMoved(_) | egui::Event::PointerButton { .. } | egui::Event::PointerGone)),
+        );
+        let mut last = None;
+        while let Some(m) = pending.next_if(|m| m.before_press) {
+            emit(&mut out, m);
+            out.push(button(m.pos, true));
+            last = Some(m.pos);
+        }
+        for m in pending {
+            emit(&mut out, m);
+            last = Some(m.pos);
+        }
+        if lifted && let Some(at) = last {
+            out.push(button(at, false));
+        }
+        raw.events = out;
+        return;
+    }
     for e in std::mem::take(&mut raw.events) {
         match e {
             egui::Event::PointerMoved(_) => {}
@@ -271,16 +329,37 @@ mod tests {
     }
 
     #[test]
-    fn a_finger_down_first_keeps_the_pointer_and_its_touches() {
+    fn the_pencil_takes_the_pointer_over_from_a_resting_finger() {
         let mut input = PencilInput::default();
-        let mut r = raw(vec![touch(1, egui::TouchPhase::Start), touch(2, egui::TouchPhase::Start), egui::Event::PointerMoved(egui::pos2(0.0, 0.0))]);
-        let mut fed = 0;
-        input.apply(&[finger(1, Phase::Began), pencil(2, Phase::Began, 5.0, 0.5, false)], &mut r, 1.0, &mut |_| fed += 1);
-        assert_eq!(moves(&r), [0.0], "the finger's pointer move stays");
-        assert_eq!(fed, 0);
-        let touches: Vec<u64> = r.events.iter().filter_map(|e| if let egui::Event::Touch { id, .. } = e { Some(id.0) } else { None }).collect();
-        assert_eq!(touches, [1], "only the Pencil's touch is dropped");
+        // A palm lands first and drives egui-winit's pointer.
+        let mut r = raw(vec![touch(1, egui::TouchPhase::Start), egui::Event::PointerMoved(egui::pos2(0.0, 0.0)), button(true)]);
+        input.apply(&[finger(1, Phase::Began)], &mut r, 1.0, &mut |_| {});
         assert_eq!(input.fingers_down(), 1);
+        // The Pencil touches down: the press is the Pencil's, at the Pencil.
+        let mut fed = Vec::new();
+        let mut r = raw(vec![touch(1, egui::TouchPhase::Move), touch(2, egui::TouchPhase::Start), egui::Event::PointerMoved(egui::pos2(0.0, 1.0))]);
+        input.apply(&[pencil(2, Phase::Began, 5.0, 0.5, false)], &mut r, 1.0, &mut |s| fed.push(s));
+        let touches: Vec<u64> = r.events.iter().filter_map(|e| if let egui::Event::Touch { id, .. } = e { Some(id.0) } else { None }).collect();
+        assert_eq!(touches, [1], "the finger keeps its touch events, the Pencil's are dropped");
+        assert_eq!(moves(&r), [5.0], "the palm's pointer move is gone");
+        assert!(r.events.iter().any(|e| matches!(e, egui::Event::PointerButton { pressed: true, pos, .. } if pos.x == 5.0)));
+        assert_eq!(fed.len(), 1);
+        // The palm moves while the Pencil draws: only the Pencil moves the pointer.
+        let mut r = raw(vec![egui::Event::PointerMoved(egui::pos2(0.0, 9.0))]);
+        input.apply(&[pencil(2, Phase::Moved, 6.0, 0.5, false)], &mut r, 1.0, &mut |_| {});
+        assert_eq!(moves(&r), [6.0]);
+        // The Pencil lifts: its own release.
+        let mut r = raw(vec![]);
+        input.apply(&[pencil(2, Phase::Ended, 7.0, 0.5, false)], &mut r, 1.0, &mut |_| {});
+        assert!(matches!(r.events.last(), Some(egui::Event::PointerButton { pressed: false, .. })));
+        // The palm lifts later: none of its pointer events get through.
+        let mut r = raw(vec![touch(1, egui::TouchPhase::End), button(false), egui::Event::PointerGone]);
+        input.apply(&[finger(1, Phase::Ended)], &mut r, 1.0, &mut |_| {});
+        assert!(r.events.iter().all(|e| matches!(e, egui::Event::Touch { .. })), "{:?}", r.events);
+        // And the next finger is an ordinary pointer again.
+        let mut r = raw(vec![button(true)]);
+        input.apply(&[finger(3, Phase::Began)], &mut r, 1.0, &mut |_| {});
+        assert!(r.events.iter().any(|e| matches!(e, egui::Event::PointerButton { pressed: true, .. })));
     }
 
     #[test]
