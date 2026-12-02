@@ -156,6 +156,10 @@ pub struct Stylus {
     /// Time in milliseconds of each point of the current drag (parallel to its points), from the
     /// pointers' times. Speed spacing, airbrush build-up and smoothing catch-up use it.
     pub(crate) times: Vec<f64>,
+    /// Fingers on the canvas (touch screens): the gesture under way (`touch_canvas`).
+    pub(crate) touch: super::touch_canvas::TouchCanvas,
+    /// The tool a one-finger pan lent the Hand tool from, given back once the fingers are up.
+    pub(crate) lent_hand: Option<crate::state::Tool>,
 }
 
 impl Default for Stylus {
@@ -181,6 +185,8 @@ impl Stylus {
             stroke: Vec::new(),
             pressure_present: Vec::new(),
             times: Vec::new(),
+            touch: Default::default(),
+            lent_hand: None,
         }
     }
 }

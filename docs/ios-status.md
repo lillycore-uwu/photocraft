@@ -8,14 +8,16 @@ Legend: ✅ done and verified · 🧪 written, compiles for iOS, not yet run on 
 
 Verification so far: everything iOS-specific compiles and passes clippy (`-D warnings`) for
 `aarch64-apple-ios` on Linux (C build scripts stubbed; see `ios.md`), the pure parts are unit
-tested on Linux, and CI builds on a macOS runner. **Nothing has run on a simulator or an iPad
-yet**: every 🧪 item needs a check there.
+tested on Linux. **Nothing has been linked, or run on a simulator or an iPad, yet**: every 🧪
+item needs a check there, starting with the CI run.
 
 ## Phase 0: CI
 
-- ✅ `.github/workflows/ios.yml`: push to `ipad` and manual runs; `macos-15` standard runner;
+- 🧪 `.github/workflows/ios.yml`: push to `ipad` and manual runs; `macos-15` standard runner;
   pinned toolchain plus iOS targets, rust-cache, debug build for device and simulator, clippy for
   the device target, then the Xcode project for the simulator (`CODE_SIGNING_ALLOWED=NO`).
+  **Not run yet**: the `ipad` branch could not be pushed from the development session (GitHub
+  answered 403 for the fork), so no macOS build, link or Xcode build has happened.
 
 ## Phase 1: the shell
 
@@ -51,15 +53,31 @@ yet**: every 🧪 item needs a check there.
 | Coalesced touches | 🧪 | One pointer move and one feed reading per coalesced sample (240 Hz). |
 | Predicted touches | ⬜ | Not used: the stroke pipeline commits every point it gets, so predicted points need a separate preview layer first. |
 | Hover | 🧪 | `UIHoverGestureRecognizer` → pointer moves with the pose (brush outline before touching); `zOffset`, angles and roll where the OS has them. Also brings trackpad hover. |
-| Pencil-only drawing / palm rejection | ⬜ | Phase 3: fingers navigate on the canvas; preference to let fingers paint. |
+| Pencil-only drawing | 🧪 | Fingers navigate on the canvas (Phase 3); Preferences › Tools › Draw with Fingers lets them paint. ❓ follow the system's "Only Draw with Apple Pencil" (`UIPencilInteraction.prefersPencilOnlyDrawing`, read by `Monitor::prefers_pencil_only_drawing`) as the preference's default. |
+| Palm rejection | 🧪 | iPadOS cancels most resting-hand touches itself. A palm it doesn't cancel: the Pencil takes egui's pointer over from it (`pencil_input.rs`), and the canvas finger gestures turn passive while a pen touches (no pan, right click or undo from the palm). |
 | Double-tap | 🧪 | `UIPencilInteraction`, the user's preferred action: eraser ↔ tool (through the app's existing eraser-end switch), previous tool, colour picker, brush picker. |
 | Squeeze (Pencil Pro) | 🧪 | Same mapping; "contextual palette" opens the brush picker at the Pencil. |
 | One input path | ✅ | Everything goes through `app.stylus.feed` and egui pointer events, like the other backends. |
 
 ## Phase 3: touch
 
-⬜ Not started: pinch zoom, two-finger pan and rotate, two-finger tap undo, three-finger tap
-redo, touch density, long press as right click, hover-free UI.
+In `crates/ui-egui` (`input/touch_canvas.rs`), so the browser app gets it too. Only a touch
+sequence whose first finger lands on uncovered canvas is read; fingers on toolbars, panels and
+menus tap as before. On other platforms nothing changes unless Draw with Fingers is turned off.
+
+| Item | State | Notes |
+|---|---|---|
+| Draw with Fingers preference | ✅ | Preferences › Tools; off by default on iPadOS only (desktop and web unchanged). |
+| One-finger pan | 🧪 | Past a 10 pt slop the held-back press is replayed with the Hand tool lent for the drag (rotation, flips, flick panning as the Hand tool has them). |
+| Two-finger pan, pinch zoom, rotate | 🧪 | The framework's canvas navigation already reads egui's multi-touch (Preferences › Enhanced Controls › Touch Gestures, on by default). No press reaches a tool, so a pinch leaves no dab. Not yet seen on a device. |
+| Two-finger tap: Undo | 🧪 | Quick (≤ 0.35 s), still; runs `edit.undo`. |
+| Three-finger tap: Redo | 🧪 | Runs `edit.redo`. |
+| Long press as right click | 🧪 | On the canvas: one still finger for 0.5 s right-clicks (context menu). Elsewhere egui's own touch press-and-hold does it. |
+| Touch density | 🧪 | iPadOS defaults: Interface › Density Comfortable and UI Scale 250 (2.5 px/pt, 125% of the system scale). The framework has Compact and Comfortable only; a dedicated touch size needs craft-libs. ❓ whether the suite's shared density overrides the default on iPad. |
+| Hover-free UI | 🚧 | ❓ Tooltips: egui shows them while a finger is held on a control, which also starts egui's press-and-hold right click. Hover-only affordances (rollover highlights) have no touch equivalent yet; they need a survey. |
+
+Tested by `input/touch_canvas/tests.rs` (pans, taps, holds, the second finger ending a pan,
+fingers off the canvas, pens and resting palms).
 
 ## Phase 4: packaging and docs
 

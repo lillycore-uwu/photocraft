@@ -233,6 +233,7 @@ fn label_override(key: &str) -> Option<&'static str> {
         "notificationAutoHide" => "Auto Hide Notifications",
         "notificationDurationSeconds" => "Notification Duration (seconds)",
         "bundleNudges" => "Bundle Arrow-Key Nudges",
+        "drawWithFingers" => "Draw with Fingers (touch screens)",
         "nudgeBundlePauseMs" => "Nudge Bundle Pause (ms)",
         "doNotAppendCopy" => "Do not append \"copy\" to filename when saving a copy",
         "pcraftFullComposite" => "Save Full-Size Composite in .pcraft Files",

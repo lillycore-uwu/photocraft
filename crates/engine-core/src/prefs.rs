@@ -442,13 +442,14 @@ impl Default for Interface {
             dark_theme: "craft.artcraft".into(),
             light_theme: "craft.pro".into(),
             favorite_themes: Vec::new(),
-            density: UiDensity::Compact,
+            // Touch screens need bigger targets: iPadOS starts Comfortable (see `TOUCH_UI_SCALE`).
+            density: if cfg!(target_os = "ios") { UiDensity::Comfortable } else { UiDensity::Compact },
             canvas_color: CanvasColor::Default,
             canvas_custom_color: "#282828".into(),
             show_canvas_dots: true,
             show_home_recent_files: true,
             canvas_border: CanvasBorder::DropShadow,
-            ui_scale: UiScale::Auto,
+            ui_scale: if cfg!(target_os = "ios") { TOUCH_UI_SCALE } else { UiScale::Auto },
             language: "auto".into(),
             ui_font_size: UiFontSize::Small,
             show_channels_in_color: false,
@@ -499,6 +500,11 @@ impl Workspace {
     }
 }
 
+/// The interface scale iPadOS starts with: 2.5 pixels per point on the iPad's 2× screens, every
+/// control and its touch target 25% larger than the system's own scale. Changeable in
+/// Preferences › Interface like on any platform.
+pub const TOUCH_UI_SCALE: UiScale = UiScale::P250;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Tools {
@@ -521,6 +527,11 @@ pub struct Tools {
     pub right_click_with_painting_tools: RightClickPaint,
     /// Pen tablets: pressure, tilt and rotation reach the brush (off: a pen paints like a mouse).
     pub use_tablet_pressure: bool,
+    /// Touch screens: a finger on the canvas paints with the current tool. Off, fingers navigate
+    /// (one finger pans, two pan, zoom and rotate, a held finger right-clicks, a two- or
+    /// three-finger tap undoes or redoes) and only a pen paints. Off by default on iPadOS, where
+    /// the Apple Pencil paints; on elsewhere, as before.
+    pub draw_with_fingers: bool,
     /// Windows: which pen input supplies pressure. Windows Ink is the default; WinTab needs
     /// Windows Ink turned off in the tablet driver's utility and a restart.
     pub tablet_input: TabletInput,
@@ -551,6 +562,7 @@ impl Default for Tools {
             double_click_layer_mask_launches_select_and_mask: true,
             right_click_with_painting_tools: RightClickPaint::BrushPicker,
             use_tablet_pressure: true,
+            draw_with_fingers: !cfg!(target_os = "ios"),
             tablet_input: TabletInput::WindowsInk,
             pressure_curve: vec![[0.0, 0.0], [1.0, 1.0]],
             bundle_nudges: true,

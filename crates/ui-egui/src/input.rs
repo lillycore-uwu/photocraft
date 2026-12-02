@@ -8,6 +8,7 @@ pub mod shortcuts;
 pub mod spring_tools;
 pub mod stylus;
 pub(super) mod tool_shortcuts;
+pub(crate) mod touch_canvas;
 pub mod touch_twins;
 pub mod window_keys;
 
