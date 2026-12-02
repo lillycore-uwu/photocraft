@@ -34,6 +34,11 @@ mkdir -p "$DIR/hicolor/scalable/apps"
 # The lighter trace (photocraft-small.svg) keeps the scalable theme icon cheap to render.
 cp "$DIR/photocraft-small.svg" "$DIR/hicolor/scalable/apps/ai.storyteller.photocraft.svg"
 
+# iPadOS: iOS masks the icon itself and wants an opaque square, so the whole tile is rendered and
+# its rounded corners filled with the field colour (#2f7bf5): a full-bleed field.
+render_opaque() { resvg -w "$2" -h "$2" --background '#2f7bf5' "$1" "$3" </dev/null; }
+render_opaque "$SVG" 1024 "$ROOT/apps/photocraft-ios/xcode/Assets.xcassets/AppIcon.appiconset/icon-1024.png"
+
 # Windows .ico.
 ICO_PNGS=()
 for s in 16 20 24 32 40 48 64 128 256; do

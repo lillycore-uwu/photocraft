@@ -1,0 +1,60 @@
+# XcodeGen spec for PhotoCraft on iPad (https://github.com/yonaskolb/XcodeGen):
+#   brew install xcodegen && xcodegen generate   (in this folder)
+# The app target has no sources of its own: the Rust static library (this crate) supplies
+# `main`, and the "Build Rust" phase builds it with cargo. See docs/ios.md.
+#
+# Signing with your own Apple ID: set PHOTOCRAFT_BUNDLE_ID and DEVELOPMENT_TEAM below (or in
+# xcode/Local.xcconfig, which is not committed; see xcode/Local.xcconfig.example).
+name: PhotoCraft
+options:
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+configFiles:
+  Debug: xcode/PhotoCraft.xcconfig
+  Release: xcode/PhotoCraft.xcconfig
+targets:
+  PhotoCraft:
+    type: application
+    platform: iOS
+    sources:
+      - path: xcode/Assets.xcassets
+    info:
+      path: xcode/Info.plist
+    entitlements:
+      path: xcode/PhotoCraft.entitlements
+    preBuildScripts:
+      - name: Build Rust
+        script: bash "${PROJECT_DIR}/xcode/build-rust.sh"
+        basedOnDependencyAnalysis: false
+    settings:
+      base:
+        PRODUCT_NAME: PhotoCraft
+        PRODUCT_BUNDLE_IDENTIFIER: $(PHOTOCRAFT_BUNDLE_ID)
+        INFOPLIST_FILE: xcode/Info.plist
+        CODE_SIGN_ENTITLEMENTS: xcode/PhotoCraft.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # iPad only: the interface is built for a large screen and a Pencil.
+        TARGETED_DEVICE_FAMILY: "2"
+        SUPPORTS_MACCATALYST: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        ENABLE_BITCODE: NO
+        # The Rust library and what it links (frameworks the objc2, wgpu and TLS crates use).
+        LIBRARY_SEARCH_PATHS: $(PROJECT_DIR)/xcode/lib/$(PLATFORM_NAME)/$(CONFIGURATION)
+        OTHER_LDFLAGS:
+          - -lphotocraft_ios
+          - -lc++
+          - -liconv
+          - -lresolv
+          - -framework UIKit
+          - -framework Foundation
+          - -framework CoreFoundation
+          - -framework CoreGraphics
+          - -framework CoreText
+          - -framework QuartzCore
+          - -framework Metal
+          - -framework IOSurface
+          - -framework Security
+          - -framework SystemConfiguration
+          - -framework UniformTypeIdentifiers
+        DEAD_CODE_STRIPPING: YES

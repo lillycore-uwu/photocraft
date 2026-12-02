@@ -1,0 +1,6 @@
+// Copy to Local.xcconfig (ignored by git) and fill in. A free Apple ID works: Xcode signs with
+// a "Personal Team" and the app runs for 7 days before it must be installed again.
+PHOTOCRAFT_BUNDLE_ID = com.example.yourname.photocraft
+DEVELOPMENT_TEAM = ABCDE12345
+// A free Apple ID can't sign the increased-memory-limit entitlement; use the reduced file:
+// CODE_SIGN_ENTITLEMENTS = xcode/PhotoCraft-free.entitlements
