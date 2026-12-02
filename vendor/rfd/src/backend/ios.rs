@@ -69,14 +69,31 @@ fn ask(request: Request) -> DialogFutureType<Answer> {
 /// The request's answer, waiting for it. Never call this on the main thread: the presenter needs
 /// the main thread's run loop to show anything.
 fn ask_blocking(request: Request) -> Answer {
-    let slot = Arc::new((Mutex::new(None::<Answer>), Condvar::new()));
-    let filled = slot.clone();
+    type Slot = Arc<(Mutex<Option<Answer>>, Condvar)>;
+    /// Fills the slot once; dropped unanswered (a presenter that lost the callback), it answers
+    /// `Cancelled`, so the waiting thread never waits forever.
+    struct Reply(Option<Slot>);
+    impl Reply {
+        fn fill(&mut self, answer: Answer) {
+            if let Some(slot) = self.0.take() {
+                let (lock, cv) = &*slot;
+                *lock.lock().unwrap_or_else(PoisonError::into_inner) = Some(answer);
+                cv.notify_all();
+            }
+        }
+    }
+    impl Drop for Reply {
+        fn drop(&mut self) {
+            self.fill(Answer::Cancelled);
+        }
+    }
+    let slot: Slot = Arc::new((Mutex::new(None), Condvar::new()));
+    let reply = Reply(Some(slot.clone()));
     present(
         request,
         Box::new(move |answer| {
-            let (lock, cv) = &*filled;
-            *lock.lock().unwrap_or_else(PoisonError::into_inner) = Some(answer);
-            cv.notify_all();
+            let mut reply = reply;
+            reply.fill(answer);
         }),
     );
     let (lock, cv) = &*slot;
