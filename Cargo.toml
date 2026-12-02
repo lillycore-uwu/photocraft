@@ -2,6 +2,8 @@
 resolver = "3"
 members = ["crates/*", "apps/*", "xtask"]
 default-members = ["crates/*", "apps/photocraft", "apps/photocraft-cli", "xtask"]
+# Patched copies of third-party crates (see each one's README); not workspace members.
+exclude = ["vendor/*"]
 
 [workspace.package]
 version = "0.23.1"
@@ -352,6 +354,9 @@ opt-level = 3
 # Keep the complete egui family and native event bridge on reviewed fork commits.
 
 [patch.crates-io]
+# rfd 0.17.2 plus an iOS backend that hands dialogs to the app (vendor/rfd/README.md). Every
+# other platform's code is unchanged; craft-dialogs pulls rfd on every native target, iOS included.
+rfd = { path = "vendor/rfd" }
 krilla = { git = "https://github.com/storytold/craft-libs", rev = "fc3262f68babdb19a98a89c415c84c6b327073d3" }
 hayro = { git = "https://github.com/storytold/craft-libs", rev = "fc3262f68babdb19a98a89c415c84c6b327073d3" }
 hayro-interpret = { git = "https://github.com/storytold/craft-libs", rev = "fc3262f68babdb19a98a89c415c84c6b327073d3" }
