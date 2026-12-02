@@ -1,0 +1,89 @@
+name: iOS
+
+# Builds the iPadOS shell (apps/photocraft-ios) for devices and the simulator, and checks it with
+# clippy for the device target. Standard macos-15 runner only (3 cores, 7 GB RAM): debug builds,
+# no LTO. Docs: docs/ios.md.
+on:
+  push:
+    branches: [ipad]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    name: Rust (aarch64-apple-ios)
+    runs-on: macos-15
+    timeout-minutes: 120
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: 0
+      RUST_BACKTRACE: 1
+      # Line tables only; the runner's disk and RAM are small.
+      CARGO_PROFILE_DEV_DEBUG: 0
+      # The SDK the C build scripts (zstd, …) compile against.
+      IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned toolchain and the iOS targets
+        run: |
+          set -euo pipefail
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+          rustc -vV
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          shared-key: ios
+          cache-on-failure: true
+      - name: Build (device)
+        run: cargo build -p photocraft-ios --target aarch64-apple-ios
+      - name: Clippy (device)
+        run: cargo clippy -p photocraft-ios -p photocraft-ios-sys --target aarch64-apple-ios -- -D warnings
+      - name: Build (simulator)
+        run: cargo build -p photocraft-ios --target aarch64-apple-ios-sim
+      - name: Keep the simulator library for the Xcode job
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp target/aarch64-apple-ios-sim/debug/libphotocraft_ios.a dist/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: photocraft-ios-sim-lib
+          path: dist/libphotocraft_ios.a
+          retention-days: 3
+
+  xcode:
+    name: Xcode app (simulator)
+    needs: rust
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: photocraft-ios-sim-lib
+          path: apps/photocraft-ios/xcode/prebuilt/aarch64-apple-ios-sim/debug
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate the Xcode project
+        working-directory: apps/photocraft-ios
+        run: xcodegen generate
+      - name: Build for the simulator
+        working-directory: apps/photocraft-ios
+        env:
+          # The Rust library comes from the job above; the build phase only links it.
+          PHOTOCRAFT_PREBUILT: "1"
+        run: |
+          set -euo pipefail
+          xcodebuild -project PhotoCraft.xcodeproj -scheme PhotoCraft -configuration Debug \
+            -sdk iphonesimulator -arch arm64 -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO build
