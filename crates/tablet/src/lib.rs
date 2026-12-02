@@ -18,6 +18,10 @@
 //!   raw events on the root window and maps the tablet device's valuators ("Abs Pressure",
 //!   "Abs Tilt X/Y", "Abs Rotary Z") to samples. Raw events reach every client that asks, also
 //!   while winit holds the pointer grab of a drag. No `unsafe`.
+//! - **iPadOS** ([`ios::Monitor`]): a gesture recognizer that never recognizes reads every
+//!   `UITouch` (and each coalesced Apple Pencil sample) before winit's view gets it, a hover
+//!   recognizer reads the Pencil above the glass, and a `UIPencilInteraction` reports double-tap
+//!   and squeeze. The pure mapping is [`uikit`]; only `ios.rs` allows `unsafe`.
 //! - **Wayland**: not covered. The `zwp_tablet_v2` protocol has to be bound on winit's own
 //!   `wl_display` connection (the tablet events name winit's `wl_surface`), which needs
 //!   `unsafe` foreign-display interop, and binding it makes compositors stop emulating the
@@ -34,8 +38,11 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 pub mod appkit;
+pub mod uikit;
 pub mod xi;
 
+#[cfg(target_os = "ios")]
+pub mod ios;
 #[cfg(target_os = "macos")]
 pub mod macos;
 #[cfg(target_os = "windows")]

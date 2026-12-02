@@ -3,11 +3,12 @@ name = "photocraft-tablet"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Pen tablet pressure, tilt, rotation and eraser end on macOS (AppKit), Linux X11 (XInput2) and Windows (WinTab), and barrel button and eraser end on Windows (Windows Ink)"
+description = "Pen tablet pressure, tilt, rotation and eraser end on macOS (AppKit), Linux X11 (XInput2) and Windows (WinTab), barrel button and eraser end on Windows (Windows Ink), and Apple Pencil on iPadOS (UIKit)"
 
 # The one isolated `unsafe` helper crate (see AGENTS.md, Never crash): the AppKit event
-# monitor on macOS and the WH_GETMESSAGE and WH_CALLWNDPROC pointer hooks on Windows need
-# platform interop. Only `src/macos.rs` and `src/windows.rs` allow `unsafe`; everything else is
+# monitor on macOS, the WH_GETMESSAGE and WH_CALLWNDPROC pointer hooks on Windows and the UIKit
+# gesture recognizers on iPadOS need platform interop. Only `src/macos.rs`, `src/windows.rs` and
+# `src/ios.rs` allow `unsafe`; everything else is
 # denied, and every other crate keeps the workspace's `unsafe_code = "forbid"`.
 [lints.rust]
 unsafe_code = "deny"
@@ -26,6 +27,17 @@ objc2 = "=0.6.5"
 block2 = "=0.6.2"
 objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSGeometry"] }
 objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "block2", "NSEvent"] }
+
+# Apple Pencil on iPadOS (`src/ios.rs`). Already in Cargo.lock (winit's iOS backend uses
+# objc2-ui-kit 0.3.2); pinned exactly like the AppKit crates above.
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2 = "=0.6.5"
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSArray", "NSEnumerator", "NSSet"] }
+objc2-ui-kit = { version = "=0.3.2", default-features = false, features = [
+    "std", "objc2-core-foundation", "UIApplication", "UIEvent", "UIGestureRecognizer", "UIGestureRecognizerSubclass", "UIHoverGestureRecognizer",
+    "UIInteraction", "UIPencilInteraction", "UIResponder", "UIScene", "UISceneDefinitions", "UITouch", "UIView", "UIViewController", "UIWindow",
+    "UIWindowScene",
+] }
 
 # Pure-Rust X11 client (no unsafe in the RustConnection path we use).
 [target.'cfg(target_os = "linux")'.dependencies]
