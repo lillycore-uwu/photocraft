@@ -16,8 +16,10 @@ item needs a check there, starting with the CI run.
 - 🧪 `.github/workflows/ios.yml`: push to `ipad` and manual runs; `macos-15` standard runner;
   pinned toolchain plus iOS targets, rust-cache, debug build for device and simulator, clippy for
   the device target, then the Xcode project for the simulator (`CODE_SIGNING_ALLOWED=NO`).
-  **Not run yet**: the `ipad` branch could not be pushed from the development session (GitHub
-  answered 403 for the fork), so no macOS build, link or Xcode build has happened.
+  **Not run yet**: the first run ([46906114512](https://github.com/lillycore-uwu/photocraft/actions/runs/46906114512),
+  2026-12-02) and its re-run were cancelled before any step ran: GitHub found no macOS arm64
+  runner ("not acquired by Runner of type hosted", a capacity notice). No macOS build, link or
+  Xcode build has happened yet; re-run the workflow from the Actions tab.
 
 ## Phase 1: the shell
 
