@@ -6977,6 +6977,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "photocraft-ios"
+version = "0.23.1"
+dependencies = [
+ "craft",
+ "craft-image-codecs",
+ "eframe",
+ "egui",
+ "log",
+ "photocraft-compose",
+ "photocraft-doc",
+ "photocraft-engine",
+ "photocraft-format",
+ "photocraft-io",
+ "photocraft-ios-sys",
+ "photocraft-paint",
+ "photocraft-raster",
+ "photocraft-tablet",
+ "photocraft-ui-egui",
+ "rfd",
+ "serde_json",
+]
+
+[[package]]
 name = "photocraft-ios-sys"
 version = "0.23.1"
 dependencies = [

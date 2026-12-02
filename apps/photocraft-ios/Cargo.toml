@@ -1,0 +1,48 @@
+[package]
+name = "photocraft-ios"
+description = "PhotoCraft for iPad (eframe on winit/wgpu, UIKit services, Apple Pencil)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# The iPad shell builds as a static library that the Xcode project (`project.yml`) links into
+# the app; `rlib` keeps `cargo test` working on the development machine. On other targets the
+# crate is only its pure, tested input mapping.
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+# The workspace forbids `unsafe`; this crate denies it and allows it in `src/ios/entry.rs` only,
+# for the exported C `main` the app starts in (an exported symbol is `unsafe` to declare). All
+# UIKit interop lives in photocraft-ios-sys and photocraft-tablet.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+cognitive_complexity = "deny"
+too_many_arguments = "deny"
+wildcard_imports = "deny"
+dbg_macro = "warn"
+todo = "warn"
+
+[dependencies]
+photocraft-ui-egui = { workspace = true }
+photocraft-tablet = { workspace = true }
+photocraft-ios-sys = { workspace = true }
+egui = { workspace = true }
+log = { workspace = true }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+photocraft-engine = { workspace = true }
+photocraft-io = { workspace = true }
+photocraft-codecs = { workspace = true }
+photocraft-compose = { workspace = true }
+photocraft-doc = { workspace = true }
+photocraft-format = { workspace = true }
+photocraft-paint = { workspace = true }
+photocraft-raster = { workspace = true }
+craft = { workspace = true, features = ["ui", "dialogs"] }
+# wgpu renders through Metal on iOS; no persistence (preferences go through the settings store).
+eframe = { workspace = true, features = ["wgpu", "accesskit"] }
+rfd = { workspace = true }
+serde_json = { workspace = true }

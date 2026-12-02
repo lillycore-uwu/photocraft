@@ -362,7 +362,7 @@ pub(crate) fn opened_at(app: &PhotocraftApp) -> Option<egui::Pos2> {
 
 /// Opens the canvas picker at `at`. The framework popover closes itself on an outside press and keeps its own opening
 /// baseline for Escape.
-pub(crate) fn open(app: &mut PhotocraftApp, at: [f32; 2]) {
+pub fn open(app: &mut PhotocraftApp, at: [f32; 2]) {
     app.ui.brush_picker = Some(at);
 }
 

@@ -1,0 +1,6 @@
+# Built by xcode/build-rust.sh and xcodegen
+xcode/lib/
+xcode/prebuilt/
+xcode/Local.xcconfig
+PhotoCraft.xcodeproj/
+build/
