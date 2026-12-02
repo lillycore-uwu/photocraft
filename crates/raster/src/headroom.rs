@@ -18,10 +18,14 @@
 //! wasm linear memory never shrinks, so a periodic trial would raise the module's high-water
 //! mark by the amount it asks about, for nothing. It reads the size of linear memory instead.
 //!
-//! Native targets overcommit, so the question has no useful answer there: every check passes and
-//! desktop behaviour is unchanged.
+//! Desktop targets overcommit, so the question has no useful answer there: every check passes and
+//! desktop behaviour is unchanged. iPadOS does not overcommit past a per-app limit: the system
+//! terminates an app that exceeds it. A shell whose platform reports the room left (iPadOS:
+//! `os_proc_available_memory`) registers it with [`set_platform_limit`], and the checks then
+//! compare against that instead.
 
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{PoisonError, RwLock};
 
 use crate::AllocationError;
 
@@ -32,6 +36,24 @@ pub const RESERVE: u64 = 128 << 20;
 const OFF: u64 = u64::MAX;
 
 static SIMULATED: AtomicU64 = AtomicU64::new(OFF);
+
+/// Reports the bytes the process can still allocate, `None` when the platform can't say.
+pub type AvailableFn = fn() -> Option<u64>;
+
+static PLATFORM: RwLock<Option<AvailableFn>> = RwLock::new(None);
+
+/// Registers the platform's report of the memory still available to the app (or, with `None`,
+/// removes it). [`ensure`] and [`below`] then answer from it on native targets, where the trial
+/// reservation can't see a limit. The iPad shell registers `os_proc_available_memory`.
+pub fn set_platform_limit(available: Option<AvailableFn>) {
+    *PLATFORM.write().unwrap_or_else(PoisonError::into_inner) = available;
+}
+
+/// The platform's report of the room left, when a shell registered one and it answers.
+fn platform_available() -> Option<u64> {
+    let source = *PLATFORM.read().unwrap_or_else(PoisonError::into_inner);
+    source.and_then(|available| available())
+}
 
 /// Pretends that only `bytes` can be allocated (`None` stops pretending). The simulation is
 /// process-wide and applies on every target. It is for tests and the web build's `?free-mb`
@@ -54,7 +76,7 @@ const WASM32_CEILING: u64 = 4 << 30;
 
 /// `true` when `bytes` can be allocated in one piece right now. Always `true` off the web.
 fn can_allocate(bytes: u64) -> bool {
-    if let Some(available) = simulated() {
+    if let Some(available) = simulated().or_else(platform_available) {
         return bytes <= available;
     }
     trial(bytes)
@@ -87,7 +109,7 @@ pub fn ensure(need: u64) -> Result<(), AllocationError> {
 /// the allocator after a peak doesn't count. A browser that stops growing memory below 4 GiB isn't
 /// seen either; the operation checks still are.
 pub fn below(bytes: u64) -> bool {
-    if let Some(available) = simulated() {
+    if let Some(available) = simulated().or_else(platform_available) {
         return bytes > available;
     }
     linear_memory_left().is_some_and(|left| left < bytes)
@@ -118,6 +140,7 @@ mod tests {
         fn new() -> Self {
             let guard = Guard(LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner));
             simulate_available(None);
+            set_platform_limit(None);
             guard
         }
     }
@@ -125,6 +148,7 @@ mod tests {
     impl Drop for Guard {
         fn drop(&mut self) {
             simulate_available(None);
+            set_platform_limit(None);
         }
     }
 
@@ -154,6 +178,22 @@ mod tests {
         let _ = ensure(u64::MAX);
         simulate_available(Some(100 * MIB));
         assert!(ensure(u64::MAX).is_err());
+    }
+
+    #[test]
+    fn a_platform_limit_gates_native_allocations() {
+        let _g = Guard::new();
+        set_platform_limit(Some(|| Some(300 * MIB)));
+        assert!(ensure(10 * MIB).is_ok());
+        assert!(ensure(200 * MIB).is_err(), "200 MiB plus the reserve is past the platform's 300 MiB");
+        assert!(below(301 * MIB));
+        // A platform that can't say (the iOS simulator) leaves the checks as they were.
+        set_platform_limit(Some(|| None));
+        assert!(ensure(10 << 30).is_ok());
+        // A simulation still wins, so the diagnostics work on such a platform too.
+        set_platform_limit(Some(|| Some(300 * MIB)));
+        simulate_available(Some(10 << 30));
+        assert!(ensure(1 << 30).is_ok());
     }
 
     #[test]
