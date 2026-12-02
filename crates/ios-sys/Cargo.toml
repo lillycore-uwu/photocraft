@@ -1,0 +1,42 @@
+[package]
+name = "photocraft-ios-sys"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "UIKit interop for the iPadOS app: document picker, alerts, pasteboard, app lifecycle, opened files, hardware keyboard and the memory limit"
+publish = false
+
+# The iPad shell's isolated `unsafe` helper crate, built like photocraft-tablet: only the UIKit
+# glue modules (`picker.rs`, `alert.rs`, `pasteboard.rs`, `lifecycle.rs`, `keyboard.rs`,
+# `memory.rs`) allow `unsafe`, each block with a `SAFETY:` comment; the rest of the crate and
+# every other crate keep the workspace's `unsafe_code = "forbid"`. On other targets the crate is
+# only its pure, tested parts (sandbox paths, key mapping data).
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+cognitive_complexity = "deny"
+too_many_arguments = "deny"
+wildcard_imports = "deny"
+dbg_macro = "warn"
+todo = "warn"
+
+[dependencies]
+log = { workspace = true }
+
+# objc2, objc2-foundation, objc2-ui-kit and block2 are already in Cargo.lock (winit's iOS backend
+# and photocraft-tablet); objc2-uniform-type-identifiers is the same project's UTType binding
+# (same licence), for the document picker's content types. Pinned exactly: review the diff
+# before bumping.
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2 = "=0.6.5"
+block2 = "=0.6.2"
+objc2-foundation = { version = "=0.3.2", default-features = false, features = [
+    "std", "block2", "NSArray", "NSData", "NSDictionary", "NSEnumerator", "NSNotification", "NSObject", "NSOperation", "NSSet", "NSString", "NSURL",
+] }
+objc2-uniform-type-identifiers = { version = "=0.3.2", default-features = false, features = ["std", "UTType", "UTCoreTypes"] }
+objc2-ui-kit = { version = "=0.3.2", default-features = false, features = [
+    "std", "block2", "objc2-core-foundation", "objc2-uniform-type-identifiers", "UIAlertController", "UIApplication", "UICommand",
+    "UIDocumentPickerViewController", "UIEvent", "UIKey", "UIKeyConstants", "UIPasteboard", "UIPress", "UIPressesEvent", "UIResponder", "UIScene",
+    "UISceneDefinitions", "UIView", "UIViewController", "UIWindow", "UIWindowScene",
+] }

@@ -46,6 +46,7 @@ photocraft-engine-vector = { path = "crates/engine-vector" }
 photocraft-ui-egui = { path = "crates/ui-egui" }
 photocraft-testkit = { path = "crates/testkit" }
 photocraft-tablet = { path = "crates/tablet" }
+photocraft-ios-sys = { path = "crates/ios-sys" }
 photocraft-ipp = { path = "crates/ipp" }
 
 # external
